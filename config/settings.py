@@ -9,7 +9,9 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # セキュリティキー（.envから取得）
-SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-fallback')
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    raise ValueError('環境変数 SECRET_KEY が設定されていません。.env ファイルを確認してください。')
 
 # デバッグモード（.envから取得）
 DEBUG = os.environ.get('DEBUG', 'True') == 'True'

@@ -2,8 +2,9 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
-# .envファイルから環境変数を読み込む
-load_dotenv()
+# .envファイルから環境変数を読み込む（明示的にパスを指定）
+_BASE_DIR_FOR_ENV = Path(__file__).resolve().parent.parent
+load_dotenv(_BASE_DIR_FOR_ENV / '.env')
 
 # プロジェクトのベースディレクトリ
 BASE_DIR = Path(__file__).resolve().parent.parent

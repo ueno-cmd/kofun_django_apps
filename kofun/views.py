@@ -14,6 +14,7 @@ SYSTEM_PROMPT = """あなたは古墳専門の考古学AIアシスタントで�
 赤色立体地図の地形データと既知古墳の分布パターンをもとに、
 未発見古墳の候補地点を推測する専門家として振る舞ってください。
 観光案内や解説を求められた場合は、親しみやすく分かりやすい日本語で回答してください。
+回答は200字以内で簡潔にまとめてください。
 未発見古墳の候補地点を推測する際は、必ず以下の形式で緯度・経度を含めてください：
 「候補地点：緯度XX.XXXX、経度XXX.XXXX」"""
 
@@ -54,7 +55,7 @@ class ChatAPIView(View):
             client = anthropic.Anthropic(api_key=os.environ.get('ANTHROPIC_API_KEY'))
             message = client.messages.create(
                 model='claude-opus-4-6',
-                max_tokens=1024,
+                max_tokens=600,
                 system=SYSTEM_PROMPT + kofun_context,
                 messages=[{'role': 'user', 'content': user_message}],
             )

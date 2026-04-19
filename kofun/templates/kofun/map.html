@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>古墳AIマップ</title>
+  <title>古墳AIマップ — 考古学調査端末</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;700&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 
   <!-- Leaflet.js -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -14,215 +19,683 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 
   <style>
+    /* ============================================================
+       CSS変数定義 — アースカラー × 考古学端末
+    ============================================================ */
+    :root {
+      --soil-deep:    #1C1710;
+      --soil-dark:    #2C2416;
+      --soil-mid:     #3D3222;
+      --soil-warm:    #564530;
+      --stone-dark:   #4A3F2F;
+      --stone-mid:    #7A6A52;
+      --stone-light:  #A89878;
+      --parchment:    #C4A882;
+      --parchment-lt: #D4BC96;
+      --bone:         #E8D9C0;
+      --moss:         #4A7C59;
+      --moss-light:   #6B9E78;
+      --amber:        #C8922A;
+      --amber-light:  #E5B040;
+      --rust:         #8B3A2A;
+      --rust-light:   #B55040;
+      --scan-line:    rgba(200, 146, 42, 0.06);
+      --glow-amber:   rgba(200, 146, 42, 0.4);
+      --glow-moss:    rgba(74, 124, 89, 0.5);
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
+    /* スクロールバーカスタマイズ */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--soil-dark); }
+    ::-webkit-scrollbar-thumb { background: var(--stone-mid); border-radius: 2px; }
+
     body {
-      font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+      font-family: 'IBM Plex Mono', 'Courier New', monospace;
       display: flex;
       flex-direction: column;
       height: 100vh;
-      background: #1a1a2e;
-      color: #e0e0e0;
+      background: var(--soil-deep);
+      color: var(--parchment);
+      overflow: hidden;
+      /* ノイズグレイン背景 */
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
     }
 
-    /* ヘッダー */
+    /* ============================================================
+       スキャンライン オーバーレイ（画面全体）
+    ============================================================ */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        var(--scan-line) 2px,
+        var(--scan-line) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ============================================================
+       ヘッダー
+    ============================================================ */
     header {
-      background: #16213e;
-      padding: 12px 20px;
-      border-bottom: 2px solid #e94560;
+      background: var(--soil-dark);
+      padding: 0 24px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       flex-shrink: 0;
+      border-bottom: 1px solid var(--stone-dark);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* ヘッダー底辺の琥珀色ライン */
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--amber), var(--amber-light), var(--amber), transparent);
+      animation: headerLine 4s ease-in-out infinite;
+    }
+
+    @keyframes headerLine {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+
+    .header-left {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
     }
 
     header h1 {
-      font-size: 1.4rem;
-      color: #e94560;
-      letter-spacing: 2px;
+      font-family: 'Noto Serif JP', serif;
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--parchment-lt);
+      letter-spacing: 0.15em;
     }
 
-    header p {
-      font-size: 0.8rem;
-      color: #888;
-      margin-top: 2px;
+    header h1 span {
+      color: var(--amber);
     }
 
-    /* メインコンテンツ */
+    .header-sub {
+      font-size: 0.65rem;
+      color: var(--stone-light);
+      letter-spacing: 0.1em;
+      font-weight: 300;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    /* ステータスインジケーター */
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.6rem;
+      color: var(--stone-light);
+      letter-spacing: 0.08em;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--moss-light);
+      box-shadow: 0 0 8px var(--glow-moss);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    .coord-display {
+      font-size: 0.6rem;
+      color: var(--stone-mid);
+      letter-spacing: 0.06em;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    /* ============================================================
+       メインコンテンツ
+    ============================================================ */
     .main-content {
       display: flex;
       flex: 1;
       overflow: hidden;
     }
 
-    /* 地図エリア */
+    /* ============================================================
+       地図エリア
+    ============================================================ */
     #map {
       flex: 1;
       z-index: 1;
+      position: relative;
     }
 
-    /* チャットパネル */
+    /* 地図の四隅デコレーション */
+    .map-corner {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .map-corner.tl { top: 8px; left: 8px; border-top: 2px solid var(--amber); border-left: 2px solid var(--amber); }
+    .map-corner.tr { top: 8px; right: 8px; border-top: 2px solid var(--amber); border-right: 2px solid var(--amber); }
+    .map-corner.bl { bottom: 8px; left: 8px; border-bottom: 2px solid var(--amber); border-left: 2px solid var(--amber); }
+    .map-corner.br { bottom: 8px; right: 8px; border-bottom: 2px solid var(--amber); border-right: 2px solid var(--amber); }
+
+    /* Leaflet ポップアップのカスタマイズ */
+    .leaflet-popup-content-wrapper {
+      background: var(--soil-dark) !important;
+      border: 1px solid var(--stone-dark) !important;
+      border-radius: 4px !important;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.6), 0 0 0 1px var(--amber) !important;
+      color: var(--parchment) !important;
+      font-family: 'IBM Plex Mono', monospace !important;
+      font-size: 0.8rem !important;
+    }
+
+    .leaflet-popup-tip {
+      background: var(--soil-dark) !important;
+    }
+
+    .leaflet-popup-content strong {
+      font-family: 'Noto Serif JP', serif;
+      color: var(--amber-light);
+      font-size: 0.9rem;
+      display: block;
+      margin-bottom: 6px;
+      border-bottom: 1px solid var(--stone-dark);
+      padding-bottom: 6px;
+    }
+
+    .popup-row {
+      color: var(--stone-light);
+      font-size: 0.72rem;
+      line-height: 1.8;
+    }
+
+    .popup-row span {
+      color: var(--parchment);
+    }
+
+    .popup-ask-btn {
+      display: block;
+      width: 100%;
+      margin-top: 8px;
+      padding: 6px 0;
+      background: transparent;
+      border: 1px solid var(--amber);
+      border-radius: 3px;
+      color: var(--amber-light);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.7rem;
+      cursor: pointer;
+      letter-spacing: 0.08em;
+      transition: all 0.2s;
+    }
+
+    .popup-ask-btn:hover {
+      background: var(--amber);
+      color: var(--soil-deep);
+    }
+
+    /* Leafletコントロールのカスタマイズ */
+    .leaflet-control-layers {
+      background: var(--soil-dark) !important;
+      border: 1px solid var(--stone-dark) !important;
+      border-radius: 4px !important;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.5) !important;
+      color: var(--parchment) !important;
+      font-family: 'IBM Plex Mono', monospace !important;
+      font-size: 0.72rem !important;
+    }
+
+    .leaflet-control-layers-expanded {
+      padding: 8px 12px !important;
+    }
+
+    .leaflet-control-layers label {
+      color: var(--stone-light) !important;
+      cursor: pointer;
+    }
+
+    .leaflet-control-zoom a {
+      background: var(--soil-dark) !important;
+      color: var(--parchment) !important;
+      border-color: var(--stone-dark) !important;
+    }
+
+    .leaflet-control-zoom a:hover {
+      background: var(--soil-mid) !important;
+      color: var(--amber-light) !important;
+    }
+
+    /* ============================================================
+       右側：調査ログパネル
+    ============================================================ */
     .chat-panel {
       width: 380px;
       flex-shrink: 0;
-      background: #16213e;
-      border-left: 2px solid #0f3460;
+      background: var(--soil-dark);
+      border-left: 1px solid var(--stone-dark);
       display: flex;
       flex-direction: column;
+      position: relative;
     }
 
+    /* パネル左端の縦ライン装飾 */
+    .chat-panel::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: linear-gradient(180deg, transparent, var(--amber) 20%, var(--amber) 80%, transparent);
+      opacity: 0.5;
+    }
+
+    /* パネルヘッダー */
     .chat-panel-header {
-      padding: 12px 16px;
-      background: #0f3460;
-      font-size: 0.9rem;
-      font-weight: bold;
-      color: #e94560;
-      border-bottom: 1px solid #1a4a8a;
+      padding: 12px 18px;
+      background: var(--soil-mid);
+      border-bottom: 1px solid var(--stone-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
     }
 
-    /* チャットメッセージ表示エリア */
-    #chat-messages {
-      flex: 1;
-      overflow-y: auto;
-      padding: 12px;
+    .panel-title {
       display: flex;
-      flex-direction: column;
+      align-items: center;
       gap: 10px;
     }
 
-    .message {
-      max-width: 90%;
-      padding: 10px 14px;
-      border-radius: 12px;
+    .panel-icon {
+      width: 20px;
+      height: 20px;
+      border: 1px solid var(--amber);
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      color: var(--amber);
+    }
+
+    .panel-title-text {
+      font-family: 'Noto Serif JP', serif;
       font-size: 0.85rem;
-      line-height: 1.6;
-      white-space: pre-wrap;
+      font-weight: 700;
+      color: var(--parchment-lt);
+      letter-spacing: 0.12em;
     }
 
-    .message.user {
-      background: #0f3460;
-      align-self: flex-end;
-      border-bottom-right-radius: 4px;
-      color: #b0c4de;
+    .panel-title-sub {
+      font-size: 0.55rem;
+      color: var(--stone-mid);
+      letter-spacing: 0.1em;
+      font-weight: 300;
     }
 
-    .message.ai {
-      background: #1e3a5f;
-      align-self: flex-start;
-      border-bottom-left-radius: 4px;
-      color: #e0e0e0;
+    .log-counter {
+      font-size: 0.6rem;
+      color: var(--stone-mid);
+      letter-spacing: 0.06em;
     }
 
-    .message.system {
-      background: #2a1a2e;
-      align-self: center;
-      color: #888;
-      font-size: 0.75rem;
-      font-style: italic;
-    }
-
-    .message.loading {
-      background: #1e3a5f;
-      align-self: flex-start;
-      color: #888;
-    }
-
-    /* チャット入力エリア */
-    .chat-input-area {
-      padding: 12px;
-      border-top: 1px solid #0f3460;
+    /* ============================================================
+       チャットメッセージ
+    ============================================================ */
+    #chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
+      gap: 12px;
+    }
+
+    .message {
+      font-size: 0.78rem;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      animation: fadeSlideIn 0.3s ease-out;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* システムメッセージ：等高線区切り風 */
+    .message.system {
+      font-size: 0.68rem;
+      color: var(--stone-mid);
+      font-style: normal;
+      letter-spacing: 0.06em;
+      padding: 6px 10px;
+      border-left: 2px solid var(--stone-dark);
+      background: rgba(255,255,255,0.02);
+    }
+
+    /* ユーザーメッセージ */
+    .message.user {
+      align-self: flex-end;
+      max-width: 88%;
+      background: var(--soil-warm);
+      border: 1px solid var(--stone-dark);
+      border-radius: 6px 6px 2px 6px;
+      padding: 9px 13px;
+      color: var(--parchment-lt);
+      position: relative;
+    }
+
+    .message.user::before {
+      content: '▶ ';
+      color: var(--amber);
+      font-size: 0.6em;
+    }
+
+    /* AIメッセージ */
+    .message.ai {
+      align-self: flex-start;
+      max-width: 94%;
+      background: var(--soil-mid);
+      border: 1px solid var(--stone-dark);
+      border-left: 3px solid var(--moss);
+      border-radius: 2px 6px 6px 6px;
+      padding: 10px 14px;
+      color: var(--bone);
+    }
+
+    .message.ai::before {
+      content: 'AI // ';
+      color: var(--moss-light);
+      font-size: 0.65em;
+      letter-spacing: 0.1em;
+    }
+
+    /* ローディング */
+    .message.loading {
+      align-self: flex-start;
+      color: var(--stone-mid);
+      font-size: 0.72rem;
+      padding: 8px 0;
+      display: flex;
+      align-items: center;
       gap: 8px;
     }
 
+    .loading-dots {
+      display: inline-flex;
+      gap: 4px;
+    }
+
+    .loading-dots span {
+      width: 5px;
+      height: 5px;
+      background: var(--amber);
+      border-radius: 50%;
+      animation: loadingBounce 1.2s ease-in-out infinite;
+    }
+
+    .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes loadingBounce {
+      0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+
+    /* ============================================================
+       入力エリア
+    ============================================================ */
+    .chat-input-area {
+      padding: 12px 16px;
+      border-top: 1px solid var(--stone-dark);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--soil-mid);
+      flex-shrink: 0;
+    }
+
+    /* レジェンド */
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 0.63rem;
+      color: var(--stone-mid);
+      letter-spacing: 0.06em;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .legend-dot.confirmed {
+      background: var(--rust-light);
+      box-shadow: 0 0 5px rgba(181, 80, 64, 0.7);
+    }
+
+    .legend-dot.candidate {
+      background: var(--amber-light);
+      box-shadow: 0 0 5px rgba(229, 176, 64, 0.7);
+    }
+
+    /* テキストエリア */
     #chat-input {
       width: 100%;
-      padding: 10px;
-      background: #0f3460;
-      border: 1px solid #1a4a8a;
-      border-radius: 8px;
-      color: #e0e0e0;
-      font-size: 0.85rem;
+      padding: 10px 12px;
+      background: var(--soil-dark);
+      border: 1px solid var(--stone-dark);
+      border-radius: 3px;
+      color: var(--parchment);
+      font-size: 0.78rem;
       resize: none;
-      font-family: inherit;
+      font-family: 'IBM Plex Mono', monospace;
+      line-height: 1.6;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    #chat-input::placeholder {
+      color: var(--stone-dark);
     }
 
     #chat-input:focus {
       outline: none;
-      border-color: #e94560;
+      border-color: var(--amber);
+      box-shadow: 0 0 0 2px rgba(200, 146, 42, 0.15);
     }
 
+    /* ボタン行 */
     .chat-buttons {
       display: flex;
       gap: 8px;
     }
 
     button {
-      padding: 8px 14px;
+      padding: 9px 14px;
       border: none;
-      border-radius: 6px;
+      border-radius: 3px;
       cursor: pointer;
-      font-size: 0.8rem;
-      font-family: inherit;
-      transition: background 0.2s;
+      font-size: 0.72rem;
+      font-family: 'IBM Plex Mono', monospace;
+      letter-spacing: 0.08em;
+      transition: all 0.18s;
     }
 
+    /* エリア選択ボタン */
+    #rect-select-btn {
+      background: transparent;
+      color: var(--stone-light);
+      border: 1px solid var(--stone-dark);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    #rect-select-btn:hover {
+      border-color: var(--amber);
+      color: var(--amber-light);
+    }
+
+    #rect-select-btn.active {
+      background: var(--rust);
+      border-color: var(--rust-light);
+      color: var(--bone);
+    }
+
+    /* 送信ボタン */
     #send-btn {
       flex: 1;
-      background: #e94560;
-      color: white;
-      font-weight: bold;
+      background: var(--amber);
+      color: var(--soil-deep);
+      font-weight: 500;
+      position: relative;
+      overflow: hidden;
     }
 
-    #send-btn:hover { background: #c73652; }
-    #send-btn:disabled { background: #555; cursor: not-allowed; }
-
-    #rect-select-btn {
-      background: #0f3460;
-      color: #e0e0e0;
-      border: 1px solid #1a4a8a;
+    #send-btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%);
+      transform: translateX(-100%);
+      transition: transform 0.4s;
     }
 
-    #rect-select-btn:hover { background: #1a4a8a; }
-    #rect-select-btn.active { background: #e94560; border-color: #e94560; }
-
-    /* レジェンド */
-    .legend {
-      font-size: 0.75rem;
-      color: #888;
-      text-align: center;
-      padding: 4px 0;
+    #send-btn:hover::after {
+      transform: translateX(100%);
     }
 
-    .legend span { margin: 0 8px; }
+    #send-btn:hover {
+      background: var(--amber-light);
+    }
+
+    #send-btn:disabled {
+      background: var(--stone-dark);
+      color: var(--stone-mid);
+      cursor: not-allowed;
+    }
+
+    #send-btn:disabled::after { display: none; }
+
+    /* ============================================================
+       ページロードアニメーション
+    ============================================================ */
+    .main-content {
+      animation: contentReveal 0.6s ease-out;
+    }
+
+    @keyframes contentReveal {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    header {
+      animation: headerReveal 0.4s ease-out;
+    }
+
+    @keyframes headerReveal {
+      from { opacity: 0; transform: translateY(-10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
 <body>
 
+<!-- ヘッダー -->
 <header>
-  <h1>古墳AIマップ</h1>
-  <p>赤色立体地図 × Claude AI で古墳を探索・推測する</p>
+  <div class="header-left">
+    <h1>古墳<span>AI</span>マップ</h1>
+    <span class="header-sub">KOFUN ARCHAEOLOGICAL SURVEY SYSTEM</span>
+  </div>
+  <div class="header-right">
+    <div class="status-badge">
+      <div class="status-dot"></div>
+      <span>ONLINE</span>
+    </div>
+    <div class="coord-display" id="coord-display">34.5500°N 135.6500°E</div>
+  </div>
 </header>
 
 <div class="main-content">
   <!-- 地図エリア -->
-  <div id="map"></div>
+  <div id="map">
+    <div class="map-corner tl"></div>
+    <div class="map-corner tr"></div>
+    <div class="map-corner bl"></div>
+    <div class="map-corner br"></div>
+  </div>
 
-  <!-- チャットパネル -->
+  <!-- 調査ログパネル -->
   <div class="chat-panel">
-    <div class="chat-panel-header">古墳AIアシスタント</div>
+    <div class="chat-panel-header">
+      <div class="panel-title">
+        <div class="panel-icon">▣</div>
+        <div>
+          <div class="panel-title-text">調査ログ</div>
+          <div class="panel-title-sub">FIELD SURVEY LOG</div>
+        </div>
+      </div>
+      <div class="log-counter" id="log-counter">LOG #001</div>
+    </div>
 
     <div id="chat-messages">
-      <div class="message system">地図上の古墳マーカーをクリックするか、チャットで質問してください。矩形選択ボタンでエリアを選ぶと未発見古墳を推測します。</div>
+      <div class="message system">SYSTEM // 地図上の古墳マーカーをクリックするか、チャットで質問してください。矩形選択でエリアを指定すると未発見古墳の候補を推測します。</div>
     </div>
 
     <div class="chat-input-area">
       <div class="legend">
-        <span>● 確認済み古墳</span>
-        <span>● AI推測候補</span>
+        <div class="legend-item">
+          <div class="legend-dot confirmed"></div>
+          <span>確認済み古墳</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot candidate"></div>
+          <span>AI推測候補</span>
+        </div>
       </div>
-      <textarea id="chat-input" rows="3" placeholder="古墳について質問してください..."></textarea>
+      <textarea id="chat-input" rows="3" placeholder="古墳について質問する..."></textarea>
       <div class="chat-buttons">
-        <button id="rect-select-btn" title="地図上でエリアを矩形選択して未発見古墳を推測">エリア選択</button>
-        <button id="send-btn">送信</button>
+        <button id="rect-select-btn" title="地図上でエリアを矩形選択して未発見古墳を推測">[ エリア選択 ]</button>
+        <button id="send-btn">送信 →</button>
       </div>
     </div>
   </div>
@@ -232,32 +705,55 @@
 // ========================
 // 地図の初期化（大阪・奈良中心）
 // ========================
-const map = L.map('map').setView([34.55, 135.65], 10);
+const map = L.map('map', { zoomControl: true }).setView([34.55, 135.65], 10);
 
-// 赤色立体地図タイル（国土地理院）
-L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/sekishoku/{z}/{x}/{y}.png', {
+// 標準地図タイル（国土地理院）
+const stdLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {
   attribution: '&copy; <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>',
   maxZoom: 18,
-}).addTo(map);
+});
+
+// 赤色立体地図タイル（国土地理院）
+const sekishokuLayer = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/sekishoku/{z}/{x}/{y}.png', {
+  attribution: '&copy; <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>',
+  maxZoom: 18,
+});
+
+// 初期表示は標準地図
+stdLayer.addTo(map);
+
+// レイヤー切り替えコントロール
+L.control.layers(
+  { '標準地図': stdLayer, '赤色立体地図': sekishokuLayer },
+  {},
+  { position: 'topright', collapsed: false }
+).addTo(map);
+
+// マウス座標をヘッダーに表示
+map.on('mousemove', (e) => {
+  const lat = e.latlng.lat.toFixed(4);
+  const lng = e.latlng.lng.toFixed(4);
+  document.getElementById('coord-display').textContent = `${lat}°N ${lng}°E`;
+});
 
 // ========================
 // マーカーアイコン定義
 // ========================
-// 確認済み古墳：赤色の円形マーカー
+// 確認済み古墳：錆色の円形マーカー
 const confirmedIcon = L.divIcon({
-  html: '<div style="width:16px;height:16px;background:#e94560;border:2px solid #fff;border-radius:50%;box-shadow:0 0 6px rgba(233,69,96,0.8);"></div>',
-  className: '',
-  iconSize: [16, 16],
-  iconAnchor: [8, 8],
-  popupAnchor: [0, -10],
-});
-
-// AI推測候補：黄色の円形マーカー
-const candidateIcon = L.divIcon({
-  html: '<div style="width:14px;height:14px;background:#f0c040;border:2px solid #fff;border-radius:50%;box-shadow:0 0 6px rgba(240,192,64,0.8);"></div>',
+  html: '<div style="width:14px;height:14px;background:#B55040;border:2px solid #E8D9C0;border-radius:50%;box-shadow:0 0 8px rgba(181,80,64,0.9);"></div>',
   className: '',
   iconSize: [14, 14],
   iconAnchor: [7, 7],
+  popupAnchor: [0, -10],
+});
+
+// AI推測候補：琥珀色の円形マーカー
+const candidateIcon = L.divIcon({
+  html: '<div style="width:13px;height:13px;background:#E5B040;border:2px solid #E8D9C0;border-radius:50%;box-shadow:0 0 8px rgba(229,176,64,0.9);"></div>',
+  className: '',
+  iconSize: [13, 13],
+  iconAnchor: [6, 6],
   popupAnchor: [0, -8],
 });
 
@@ -273,13 +769,10 @@ async function loadKofunMarkers() {
   kofuns.forEach(k => {
     const marker = L.marker([parseFloat(k.latitude), parseFloat(k.longitude)], { icon: confirmedIcon });
     marker.bindPopup(`
-      <strong>${k.name}</strong><br>
-      種別：${k.kofun_type}<br>
-      時代：${k.era}<br>
-      <button onclick="askAboutKofun('${k.name}')"
-        style="margin-top:6px;padding:4px 10px;background:#e94560;color:#fff;border:none;border-radius:4px;cursor:pointer;">
-        AIに聞く
-      </button>
+      <strong>${k.name}</strong>
+      <div class="popup-row">種別：<span>${k.kofun_type}</span></div>
+      <div class="popup-row">時代：<span>${k.era}</span></div>
+      <button class="popup-ask-btn" onclick="askAboutKofun('${k.name}')">[ AI に質問する ]</button>
     `);
     marker.addTo(map);
   });
@@ -310,18 +803,16 @@ const rectBtn = document.getElementById('rect-select-btn');
 
 rectBtn.addEventListener('click', () => {
   if (!drawActive) {
-    // 矩形描画モードを開始
     map.addControl(drawControl);
     new L.Draw.Rectangle(map, drawControl.options.draw.rectangle).enable();
     rectBtn.classList.add('active');
-    rectBtn.textContent = 'キャンセル';
+    rectBtn.textContent = '[ キャンセル ]';
     drawActive = true;
   } else {
-    // 描画モードをキャンセル
     map.removeControl(drawControl);
     drawnItems.clearLayers();
     rectBtn.classList.remove('active');
-    rectBtn.textContent = 'エリア選択';
+    rectBtn.textContent = '[ エリア選択 ]';
     drawActive = false;
     selectedBounds = null;
   }
@@ -332,28 +823,39 @@ map.on(L.Draw.Event.CREATED, function(event) {
   drawnItems.addLayer(event.layer);
   selectedBounds = event.layer.getBounds();
 
-  // 選択エリア情報をチャット入力欄にセット
   const sw = selectedBounds.getSouthWest();
   const ne = selectedBounds.getNorthEast();
   const inputEl = document.getElementById('chat-input');
   inputEl.value = `選択エリア（南西：緯度${sw.lat.toFixed(4)}, 経度${sw.lng.toFixed(4)} / 北東：緯度${ne.lat.toFixed(4)}, 経度${ne.lng.toFixed(4)}）の地形から、未発見古墳の候補地点を推測してください。`;
 
-  // ボタンをリセット
   rectBtn.classList.remove('active');
-  rectBtn.textContent = 'エリア選択';
+  rectBtn.textContent = '[ エリア選択 ]';
   drawActive = false;
 
-  addMessage('system', 'エリアを選択しました。「送信」ボタンで未発見古墳を推測します。');
+  addMessage('system', 'AREA SELECTED // エリアを選択しました。「送信」ボタンで未発見古墳を推測します。');
 });
 
 // ========================
 // チャット機能
 // ========================
+let logCount = 1;
+
+function updateLogCounter() {
+  logCount++;
+  document.getElementById('log-counter').textContent = `LOG #${String(logCount).padStart(3, '0')}`;
+}
+
 function addMessage(role, text) {
   const container = document.getElementById('chat-messages');
   const div = document.createElement('div');
   div.className = `message ${role}`;
-  div.textContent = text;
+
+  if (role === 'loading') {
+    div.innerHTML = `<span style="color:var(--stone-mid);font-size:0.7rem;letter-spacing:0.1em;">ANALYZING</span><div class="loading-dots"><span></span><span></span><span></span></div>`;
+  } else {
+    div.textContent = text;
+  }
+
   container.appendChild(div);
   container.scrollTop = container.scrollHeight;
   return div;
@@ -367,9 +869,9 @@ function addCandidateMarkers(candidates) {
   candidates.forEach((c, i) => {
     const marker = L.marker([c.latitude, c.longitude], { icon: candidateIcon });
     marker.bindPopup(`
-      <strong>AI推測候補 ${i + 1}</strong><br>
-      緯度：${c.latitude.toFixed(4)}<br>
-      経度：${c.longitude.toFixed(4)}
+      <strong>AI推測候補 ${i + 1}</strong>
+      <div class="popup-row">緯度：<span>${c.latitude.toFixed(4)}</span></div>
+      <div class="popup-row">経度：<span>${c.longitude.toFixed(4)}</span></div>
     `);
     marker.addTo(map);
     candidateMarkers.push(marker);
@@ -381,9 +883,9 @@ async function sendMessage(message) {
   sendBtn.disabled = true;
 
   addMessage('user', message);
-  const loadingDiv = addMessage('loading', 'AIが考えています...');
+  updateLogCounter();
+  const loadingDiv = addMessage('loading', '');
 
-  // バウンズ情報を構築（矩形選択された場合のみ）
   let boundsData = null;
   if (selectedBounds) {
     const sw = selectedBounds.getSouthWest();
@@ -402,20 +904,21 @@ async function sendMessage(message) {
     loadingDiv.remove();
 
     if (data.error) {
-      addMessage('system', `エラー: ${data.error}`);
+      addMessage('system', `ERROR // ${data.error}`);
     } else {
       addMessage('ai', data.response);
+      updateLogCounter();
       if (data.candidates && data.candidates.length > 0) {
         addCandidateMarkers(data.candidates);
-        addMessage('system', `${data.candidates.length}件の候補地点を地図に表示しました。`);
+        addMessage('system', `PLOTTED // ${data.candidates.length}件の候補地点を地図に表示しました。`);
+        updateLogCounter();
       }
     }
   } catch (e) {
     loadingDiv.remove();
-    addMessage('system', 'ネットワークエラーが発生しました。');
+    addMessage('system', 'ERROR // ネットワークエラーが発生しました。');
   }
 
-  // エリア選択をリセット
   selectedBounds = null;
   drawnItems.clearLayers();
   sendBtn.disabled = false;

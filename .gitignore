@@ -29,3 +29,6 @@ db.sqlite3-journal
 # OS
 .DS_Store
 Thumbs.db
+
+# その他
+map_tile.md
